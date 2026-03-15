@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    application: bank-of-anthos
+    environment: development
+    team: ledger
+    tier: backend
+  name: goalsservice
+spec:
+  selector:
+    matchLabels:
+      app: goalsservice
+  template:
+    metadata:
+      labels:
+        app: goalsservice
+        application: bank-of-anthos
+    spec:
+      containers:
+        - name: goalsservice
+          image: goalsservice
+          env:
+            - name: PORT
+              value: "8080"
+            - name: DB_HOST
+              value: goals-db
+            - name: DB_PORT
+              value: "5432"
+            - name: DB_DATABASE
+              value: goalsdb
+            - name: DB_USERNAME
+              value: postgres
+            - name: DB_PASSWORD
+              value: password
+            - name: HISTORY_API_ADDR
+              value: transactionhistory:8080
+            - name: BALANCES_API_ADDR
+              value: balancereader:8080
+            - name: LEDGER_WRITER_API_ADDR
+              value: ledgerwriter:8080
+            - name: ENABLE_TRACING
+              value: "false"
+            - name: PUB_KEY_PATH
+              value: /tmp/.ssh/publickey
+            - name: LOCAL_ROUTING_NUM
+              valueFrom:
+                configMapKeyRef:
+                  name: environment-config
+                  key: LOCAL_ROUTING_NUM
+          ports:
+            - containerPort: 8080
+          volumeMounts:
+            - mountPath: /tmp/.ssh
+              name: publickey
+              readOnly: true
+      volumes:
+        - name: publickey
+          secret:
+            secretName: jwt-key
+            items:
+              - key: jwtRS256.key.pub
+                path: publickey

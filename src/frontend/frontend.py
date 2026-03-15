@@ -636,6 +636,77 @@ def create_app():
             app.logger.error('Error validating token: %s', str(err))
             return False
 
+    @app.route("/goals")
+    def goals():
+        """
+        Renders goals page.
+        """
+        token = request.cookies.get(app.config['TOKEN_NAME'])
+        if not verify_token(token):
+            return redirect(url_for('login_page', _external=True, _scheme=app.config['SCHEME']))
+        
+        token_data = decode_token(token)
+        account_id = token_data['acct']
+        hed = {'Authorization': 'Bearer ' + token}
+        
+        try:
+            resp = requests.get(url=app.config["GOALS_URI"], headers=hed, timeout=app.config['BACKEND_TIMEOUT'])
+            resp.raise_for_status()
+            goals_list = resp.json()
+        except Exception as err:
+            app.logger.error('Error fetching goals: %s', str(err))
+            goals_list = []
+            
+        return render_template('goals.html',
+                               goals=goals_list,
+                               bank_name=os.getenv('BANK_NAME', 'Bank of Anthos'))
+
+    @app.route("/create-goal", methods=['POST'])
+    def create_goal():
+        token = request.cookies.get(app.config['TOKEN_NAME'])
+        if not verify_token(token):
+            return abort(401)
+        
+        hed = {'Authorization': 'Bearer ' + token, 'content-type': 'application/json'}
+        goal_data = {
+            "name": request.form['name'],
+            "targetAmount": int(Decimal(request.form['amount']) * 100),
+            "targetDate": request.form['date']
+        }
+        
+        try:
+            resp = requests.post(url=app.config["GOALS_URI"], data=json.dumps(goal_data), headers=hed, timeout=app.config['BACKEND_TIMEOUT'])
+            resp.raise_for_status()
+            return redirect(url_for('goals', msg='Goal created!'))
+        except Exception as err:
+            app.logger.error('Error creating goal: %s', str(err))
+            return redirect(url_for('goals', msg='Error creating goal'))
+
+    @app.route("/approve-plan", methods=['POST'])
+    def approve_plan():
+        token = request.cookies.get(app.config['TOKEN_NAME'])
+        if not verify_token(token):
+            return abort(401)
+        
+        goal_id = request.form['goal_id']
+        hed = {'Authorization': 'Bearer ' + token, 'content-type': 'application/json'}
+        url = f"{app.config['GOALS_URI']}/{goal_id}/approve-plan"
+        
+        # In this simplified version, we just approve the current plan
+        # Real implementation would allow adjusting it.
+        plan_data = {
+            "amount": int(request.form['plan_amount']),
+            "frequency": request.form['frequency']
+        }
+        
+        try:
+            resp = requests.post(url=url, data=json.dumps(plan_data), headers=hed, timeout=app.config['BACKEND_TIMEOUT'])
+            resp.raise_for_status()
+            return redirect(url_for('goals', msg='Plan approved!'))
+        except Exception as err:
+            app.logger.error('Error approving plan: %s', str(err))
+            return redirect(url_for('goals', msg='Error approving plan'))
+
     # register html template formatters
     def format_timestamp_day(timestamp):
         """ Format the input timestamp day in a human readable way """
@@ -671,6 +742,8 @@ def create_app():
         os.environ.get('USERSERVICE_API_ADDR'))
     app.config["CONTACTS_URI"] = 'http://{}/contacts'.format(
         os.environ.get('CONTACTS_API_ADDR'))
+    app.config["GOALS_URI"] = 'http://{}/goals'.format(
+        os.environ.get('GOALS_API_ADDR', 'goalsservice:8080'))
     app.config['PUBLIC_KEY'] = open(os.environ.get('PUB_KEY_PATH'), 'r').read()
     app.config['LOCAL_ROUTING'] = os.getenv('LOCAL_ROUTING_NUM')
     # timeout in seconds for calls to the backend

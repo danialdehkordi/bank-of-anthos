@@ -29,5 +29,8 @@ requires:
 - configs:
   - transactionhistory
   path: transactionhistory/skaffold.yaml
+- configs:
+  - goalsservice
+  path: goalsservice/skaffold.yaml
 deploy:
   tolerateFailuresUntilDeadline: true
